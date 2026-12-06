@@ -25,6 +25,9 @@
     if (heroImg && CFG.heroPhoto) {
       heroImg.src = CFG.heroPhoto.src;
       heroImg.alt = CFG.heroPhoto.alt || CFG.herName;
+      if (CFG.heroPhoto.pos) {
+        heroImg.style.objectPosition = CFG.heroPhoto.pos;
+      }
     }
     setText("hero-photo-caption", CFG.heroPhoto?.caption || "");
 
@@ -53,18 +56,23 @@
       const cardsHtml = CFG.gallery
         .map((item, idx) => {
           const aspectClass =
-            item.aspect === "landscape" ? "gallery-card--landscape" : "gallery-card--portrait";
+            item.aspect === "landscape"
+              ? "gallery-card--landscape"
+              : item.aspect === "tall"
+              ? "gallery-card--tall"
+              : "gallery-card--portrait";
           const offsetClass =
             item.offset === "up"
               ? "gallery-card--up"
               : item.offset === "down"
               ? "gallery-card--down"
               : "";
+          const posStyle = item.pos ? ` style="object-position: ${escapeHtml(item.pos)};"` : "";
           const roman = ROMAN[idx] || String(idx + 1);
           return `
             <figure class="gallery-card ${aspectClass} ${offsetClass}" data-gallery-idx="${idx}" id="gallery-card-${idx + 1}" tabindex="0" role="button" aria-label="Открыть фото: ${escapeHtml(item.title)}">
               <div class="gallery-card__media">
-                <img class="gallery-card__img" src="${escapeHtml(item.src)}" alt="${escapeHtml(item.title)}" loading="eager" decoding="async" />
+                <img class="gallery-card__img" src="${escapeHtml(item.src)}" alt="${escapeHtml(item.title)}"${posStyle} loading="eager" decoding="sync" />
               </div>
               <figcaption class="gallery-card__meta">
                 <div class="gallery-card__row">
@@ -588,9 +596,9 @@
       gsap.utils.toArray(".gallery-card__img").forEach((img) => {
         gsap.fromTo(
           img,
-          { xPercent: -9 },
+          { xPercent: -4.5 },
           {
-            xPercent: 9,
+            xPercent: 4.5,
             ease: "none",
             scrollTrigger: {
               trigger: img.closest(".gallery-card"),
