@@ -20,6 +20,14 @@
     setText("curtain-her-name", CFG.herNameDative);
     setText("hero-her-name", CFG.herName);
     setText("envelope-her-name", CFG.herNameDative);
+    setText("lock-her-name", CFG.herName);
+    if (CFG.timeLock) {
+      setText("lock-prague-label", CFG.timeLock.pragueLabel || "Прага · 22:00");
+      setText("lock-baku-label", CFG.timeLock.bakuLabel || "Баку · 01:00");
+      if (Array.isArray(CFG.timeLock.whispers) && CFG.timeLock.whispers.length) {
+        setText("lock-whisper-text", CFG.timeLock.whispers[0]);
+      }
+    }
 
     const heroImg = document.getElementById("hero-photo-img");
     if (heroImg && CFG.heroPhoto) {
@@ -365,7 +373,7 @@
       document.body.classList.remove("is-locked");
       const intro = document.getElementById("curtain-intro");
       if (intro) intro.classList.add("is-hidden");
-      return;
+      return function () {};
     }
 
     gsap.registerPlugin(ScrollTrigger);
@@ -378,10 +386,10 @@
     gsap.set(".site-header", { y: -24, opacity: 0 });
     gsap.set(".hero__meta-row, .hero__subtitle, .hero__scroll-cue", { opacity: 0, y: 18 });
 
-    // Curtain Intro Counter Animation (001 -> 365)
+    // Curtain Intro Counter Animation (001 -> 365), triggered upon time-lock release
     const counterObj = { val: 1 };
     const curtainNumEl = document.getElementById("curtain-counter-num");
-    const introTl = gsap.timeline({ defaults: { ease: "power3.out" } });
+    const introTl = gsap.timeline({ paused: true, defaults: { ease: "power3.out" } });
 
     introTl
       .from(".curtain-eyebrow", { opacity: 0, y: 14, duration: 0.8 })
@@ -721,6 +729,10 @@
         img.addEventListener("load", () => ScrollTrigger.refresh(), { once: true });
       }
     });
+
+    return function playCurtainIntro() {
+      introTl.play(0);
+    };
   }
 
   /* ========================================================================
@@ -1049,6 +1061,167 @@
   }
 
   /* ========================================================================
+     6. TIME-LOCK COUNTDOWN GATE (PRAGUE 22:00 / BAKU 01:00)
+     ======================================================================== */
+  function initTimeLock(onUnlocked) {
+    const overlay = document.getElementById("time-lock-overlay");
+    const lockCfg = CFG.timeLock;
+
+    const params = new URLSearchParams(window.location.search);
+    const isAuthorPreview = params.get("preview") === "endermen";
+
+    const unlockMs =
+      lockCfg && lockCfg.enabled && lockCfg.unlockAtISO
+        ? new Date(lockCfg.unlockAtISO).getTime()
+        : 0;
+
+    function unlockImmediately() {
+      if (overlay) overlay.classList.add("is-unlocked");
+      document.body.classList.remove("is-time-locked");
+      if (typeof onUnlocked === "function") onUnlocked();
+    }
+
+    if (!lockCfg || !lockCfg.enabled || isAuthorPreview || !unlockMs || isNaN(unlockMs) || Date.now() >= unlockMs) {
+      unlockImmediately();
+      return;
+    }
+
+    // Site is currently locked until unlockMs
+    document.body.classList.add("is-time-locked");
+
+    if (typeof gsap !== "undefined") {
+      gsap.from("#time-lock-card", {
+        opacity: 0,
+        y: 24,
+        duration: 0.95,
+        ease: "power3.out"
+      });
+    }
+
+    const daysEl = document.getElementById("lock-days");
+    const hoursEl = document.getElementById("lock-hours");
+    const minsEl = document.getElementById("lock-minutes");
+    const secsEl = document.getElementById("lock-seconds");
+
+    let lastSecShown = -1;
+    let timerId = null;
+
+    function updateCountdown() {
+      const diff = unlockMs - Date.now();
+      if (diff <= 0) {
+        if (timerId) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+        if (daysEl) daysEl.textContent = "00";
+        if (hoursEl) hoursEl.textContent = "00";
+        if (minsEl) minsEl.textContent = "00";
+        if (secsEl) secsEl.textContent = "00";
+
+        if (typeof gsap !== "undefined" && overlay) {
+          gsap.to(overlay, {
+            opacity: 0,
+            scale: 1.02,
+            duration: 0.9,
+            ease: "power3.inOut",
+            onComplete: () => {
+              unlockImmediately();
+              if (typeof ScrollTrigger !== "undefined") ScrollTrigger.refresh();
+            }
+          });
+        } else {
+          unlockImmediately();
+        }
+        return;
+      }
+
+      const totalSeconds = Math.ceil(diff / 1000);
+      const days = Math.floor(totalSeconds / 86400);
+      const hours = Math.floor((totalSeconds % 86400) / 3600);
+      const mins = Math.floor((totalSeconds % 3600) / 60);
+      const secs = totalSeconds % 60;
+
+      if (daysEl) daysEl.textContent = String(days).padStart(2, "0");
+      if (hoursEl) hoursEl.textContent = String(hours).padStart(2, "0");
+      if (minsEl) minsEl.textContent = String(mins).padStart(2, "0");
+
+      if (secs !== lastSecShown) {
+        lastSecShown = secs;
+        if (secsEl) {
+          secsEl.textContent = String(secs).padStart(2, "0");
+          if (typeof gsap !== "undefined") {
+            gsap.fromTo(
+              secsEl,
+              { opacity: 0.55, y: -3 },
+              { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" }
+            );
+          }
+        }
+      }
+    }
+
+    updateCountdown();
+    timerId = window.setInterval(updateCountdown, 250);
+
+    // Interactive waiting whispers + floating hearts + soft chime
+    const whisperBtn = document.getElementById("lock-whisper-btn");
+    const whisperText = document.getElementById("lock-whisper-text");
+    const heartsLayer = document.getElementById("floating-hearts-layer");
+    const chimeEl = document.getElementById("chime-audio");
+    const whispers =
+      Array.isArray(lockCfg.whispers) && lockCfg.whispers.length
+        ? lockCfg.whispers
+        : ["Считаю каждую минуту до нашей годовщины ♡"];
+    let whisperIdx = 0;
+
+    if (whisperBtn) {
+      whisperBtn.addEventListener("click", (e) => {
+        whisperIdx = (whisperIdx + 1) % whispers.length;
+
+        if (chimeEl) {
+          try {
+            chimeEl.muted = false;
+            chimeEl.volume = 0.4;
+            chimeEl.currentTime = 0;
+            const p = chimeEl.play();
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          } catch (_) {}
+        }
+
+        if (whisperText) {
+          if (typeof gsap !== "undefined") {
+            gsap.to(whisperText, {
+              opacity: 0,
+              y: -5,
+              duration: 0.2,
+              ease: "power2.in",
+              onComplete: () => {
+                whisperText.textContent = whispers[whisperIdx];
+                gsap.fromTo(
+                  whisperText,
+                  { opacity: 0, y: 6 },
+                  { opacity: 1, y: 0, duration: 0.38, ease: "power2.out" }
+                );
+              }
+            });
+          } else {
+            whisperText.textContent = whispers[whisperIdx];
+          }
+        }
+
+        if (heartsLayer) {
+          const rect = whisperBtn.getBoundingClientRect();
+          const ox = e.clientX || rect.left + rect.width / 2;
+          const oy = e.clientY || rect.top;
+          for (let i = 0; i < 5; i++) {
+            spawnDelicateHeart(heartsLayer, ox, oy, i);
+          }
+        }
+      });
+    }
+  }
+
+  /* ========================================================================
      BOOT
      ======================================================================== */
   document.addEventListener("DOMContentLoaded", () => {
@@ -1056,6 +1229,7 @@
     AmbientAudio.init();
     initLiveCounter();
     initInteractions();
-    initGSAP();
+    const playCurtainIntro = initGSAP();
+    initTimeLock(playCurtainIntro);
   });
 })();
