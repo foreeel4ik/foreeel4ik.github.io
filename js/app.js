@@ -1163,6 +1163,63 @@
     updateCountdown();
     timerId = window.setInterval(updateCountdown, 250);
 
+    // Secret key: click the lock emblem and enter the code to open the site early
+    const emblem = document.querySelector(".time-lock__emblem");
+    if (emblem) {
+      emblem.style.cursor = "pointer";
+      emblem.style.pointerEvents = "auto";
+      emblem.setAttribute("role", "button");
+      emblem.setAttribute("tabindex", "0");
+      emblem.setAttribute("aria-label", "Ввести код");
+      let codeInput = null;
+
+      function secretUnlock() {
+        if (timerId) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+        unlockImmediately();
+        if (typeof ScrollTrigger !== "undefined") ScrollTrigger.refresh();
+      }
+
+      function openCodeInput() {
+        if (codeInput) {
+          codeInput.focus();
+          return;
+        }
+        codeInput = document.createElement("input");
+        codeInput.type = "password";
+        codeInput.inputMode = "numeric";
+        codeInput.maxLength = 4;
+        codeInput.placeholder = "••••";
+        codeInput.autocomplete = "off";
+        codeInput.style.cssText =
+          "width:7rem;text-align:center;font-size:1.1rem;letter-spacing:0.4em;padding:0.4rem;" +
+          "border:1px solid currentColor;background:transparent;color:inherit;outline:none;";
+        emblem.insertAdjacentElement("afterend", codeInput);
+        codeInput.focus();
+        codeInput.addEventListener("input", () => {
+          codeInput.value = codeInput.value.replace(/\D/g, "");
+          if (codeInput.value.length === 4) {
+            if (codeInput.value === "5654") {
+              secretUnlock();
+            } else {
+              codeInput.value = "";
+              codeInput.style.borderColor = "#b33";
+            }
+          }
+        });
+      }
+
+      emblem.addEventListener("click", openCodeInput);
+      emblem.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openCodeInput();
+        }
+      });
+    }
+
     // Interactive waiting whispers + floating hearts + soft chime
     const whisperBtn = document.getElementById("lock-whisper-btn");
     const whisperText = document.getElementById("lock-whisper-text");
