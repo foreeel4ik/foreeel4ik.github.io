@@ -96,10 +96,10 @@
         .join("");
 
       const endNoteHtml = `
-        <aside class="gallery-note-card" aria-label="Продолжение альбома">
-          <span class="gallery-note-card__tag">Продолжение следует</span>
-          <p class="gallery-note-card__text">«Лучшие кадры — те, которые нам ещё предстоит прожить вместе.»</p>
-          <p class="gallery-note-card__sub">Каждая фотография здесь — маленькое напоминание о том, как сильно я дорожу нами.</p>
+        <aside class="gallery-note-card" aria-label="Дальше - больше">
+          <span class="gallery-note-card__tag">Дальше - больше</span>
+          <p class="gallery-note-card__text">Самые крутые наши фотки мы ещё даже не сделали.</p>
+          <p class="gallery-note-card__sub">Спасибо тебе за каждый день, каждую прогулку и каждую улыбку рядом со мной.</p>
         </aside>
       `;
 
