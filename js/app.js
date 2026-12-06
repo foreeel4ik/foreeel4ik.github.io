@@ -164,127 +164,145 @@
   }
 
   /* ========================================================================
-     2. GENTLE GENERATIVE WEB AUDIO AMBIENCE (NO EXTERNAL MP3 NEEDED)
+     2. STUDIO FELT-PIANO HTML5 AUDIO PLAYER (IOS / ANDROID / DESKTOP READY)
      ======================================================================== */
   const AmbientAudio = (function () {
-    let ctx = null;
-    let masterGain = null;
+    let bgAudio = null;
+    let chimeAudio = null;
     let isPlaying = false;
-    let chordTimer = null;
-    let chordIndex = 0;
+    let fadeTween = null;
 
-    // Warm romantic voicings: Fmaj9 -> Cmaj9/E -> Dm9 -> Bbmaj7
-    const CHORDS = [
-      [174.61, 261.63, 329.63, 392.0, 440.0],
-      [164.81, 261.63, 329.63, 392.0, 493.88],
-      [146.83, 261.63, 329.63, 349.23, 440.0],
-      [116.54, 233.08, 293.66, 349.23, 440.0]
-    ];
-
-    function ensureContext() {
-      if (!ctx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return false;
-        ctx = new AudioCtx();
-        masterGain = ctx.createGain();
-        masterGain.gain.value = 0.0001;
-
-        const filter = ctx.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.value = 680;
-        filter.Q.value = 0.7;
-
-        masterGain.connect(filter);
-        filter.connect(ctx.destination);
-      }
-      if (ctx.state === "suspended") {
-        ctx.resume();
-      }
-      return true;
+    function getTargetVolume() {
+      return typeof CFG.musicVolume === "number" ? CFG.musicVolume : 0.78;
     }
 
-    function playChordVoicing(freqs) {
-      if (!ctx || !isPlaying) return;
-      const now = ctx.currentTime;
-      freqs.forEach((freq, i) => {
-        const osc = ctx.createOscillator();
-        const voiceGain = ctx.createGain();
-        osc.type = i === 0 ? "sine" : "triangle";
-        osc.frequency.value = freq;
-        // Subtle detune for warm analog chorus feel
-        osc.detune.value = (i % 2 === 0 ? 1 : -1) * (2.5 + i * 0.8);
+    function setSafeVolume(el, val) {
+      if (!el) return;
+      try {
+        el.volume = Math.max(0, Math.min(1, val));
+      } catch (_) {
+        // iOS Safari manages volume in hardware; ignore read-only assignment
+      }
+    }
 
-        const stagger = i * 0.14;
-        const peak = i === 0 ? 0.11 : 0.055;
-        voiceGain.gain.setValueAtTime(0.0001, now + stagger);
-        voiceGain.gain.linearRampToValueAtTime(peak, now + stagger + 1.8);
-        voiceGain.gain.exponentialRampToValueAtTime(0.0008, now + stagger + 6.4);
+    function unlockAudioSession() {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== "playback") {
+          navigator.audioSession.type = "playback";
+        }
+      } catch (_) {}
+    }
 
-        osc.connect(voiceGain);
-        voiceGain.connect(masterGain);
-        osc.start(now + stagger);
-        osc.stop(now + stagger + 6.6);
+    function init() {
+      bgAudio = document.getElementById("bg-audio");
+      chimeAudio = document.getElementById("chime-audio");
+      if (!bgAudio) return;
+
+      if (CFG.musicSrc && bgAudio.getAttribute("src") !== CFG.musicSrc) {
+        bgAudio.src = CFG.musicSrc;
+      }
+      bgAudio.loop = true;
+
+      bgAudio.addEventListener("playing", () => {
+        isPlaying = true;
+        updateSoundButtonUI();
+      });
+
+      bgAudio.addEventListener("pause", () => {
+        isPlaying = false;
+        updateSoundButtonUI();
+      });
+
+      bgAudio.addEventListener("ended", () => {
+        isPlaying = false;
+        updateSoundButtonUI();
       });
     }
 
     function start() {
-      if (!ensureContext()) return;
-      if (isPlaying) return;
-      isPlaying = true;
-      const now = ctx.currentTime;
-      masterGain.gain.cancelScheduledValues(now);
-      masterGain.gain.setValueAtTime(Math.max(masterGain.gain.value, 0.001), now);
-      masterGain.gain.linearRampToValueAtTime(0.42, now + 1.5);
+      if (!bgAudio) init();
+      if (!bgAudio) return;
 
-      playChordVoicing(CHORDS[chordIndex % CHORDS.length]);
-      chordIndex++;
+      unlockAudioSession();
+      if (fadeTween) fadeTween.kill();
 
-      chordTimer = window.setInterval(() => {
-        if (isPlaying) {
-          playChordVoicing(CHORDS[chordIndex % CHORDS.length]);
-          chordIndex++;
-        }
-      }, 5400);
+      bgAudio.muted = false;
+      const targetVol = getTargetVolume();
+      setSafeVolume(bgAudio, Math.min(0.32, targetVol));
 
-      updateSoundButtonUI();
+      const playPromise = bgAudio.play();
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise
+          .then(() => {
+            isPlaying = true;
+            updateSoundButtonUI();
+            if (typeof gsap !== "undefined") {
+              const volProxy = { v: Math.min(0.32, targetVol) };
+              fadeTween = gsap.to(volProxy, {
+                v: targetVol,
+                duration: 1.2,
+                ease: "power2.out",
+                onUpdate: () => setSafeVolume(bgAudio, volProxy.v)
+              });
+            } else {
+              setSafeVolume(bgAudio, targetVol);
+            }
+          })
+          .catch(() => {
+            isPlaying = false;
+            updateSoundButtonUI();
+          });
+      } else {
+        isPlaying = !bgAudio.paused;
+        setSafeVolume(bgAudio, targetVol);
+        updateSoundButtonUI();
+      }
     }
 
     function stop() {
-      if (!ctx || !isPlaying) return;
+      if (!bgAudio) return;
+      if (fadeTween) fadeTween.kill();
+
       isPlaying = false;
-      if (chordTimer) {
-        clearInterval(chordTimer);
-        chordTimer = null;
-      }
-      const now = ctx.currentTime;
-      masterGain.gain.cancelScheduledValues(now);
-      masterGain.gain.setValueAtTime(masterGain.gain.value, now);
-      masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.6);
       updateSoundButtonUI();
+
+      if (typeof gsap !== "undefined" && !bgAudio.paused) {
+        const volProxy = { v: bgAudio.volume || getTargetVolume() };
+        fadeTween = gsap.to(volProxy, {
+          v: 0.01,
+          duration: 0.35,
+          ease: "power2.in",
+          onUpdate: () => setSafeVolume(bgAudio, volProxy.v),
+          onComplete: () => {
+            bgAudio.pause();
+          }
+        });
+      } else {
+        bgAudio.pause();
+      }
     }
 
     function toggle() {
-      if (isPlaying) stop();
-      else start();
+      if (!bgAudio) init();
+      if (bgAudio && !bgAudio.paused) {
+        stop();
+      } else {
+        start();
+      }
     }
 
     function playChime() {
-      if (!ctx || !isPlaying) return;
-      const now = ctx.currentTime;
-      const notes = [523.25, 659.25, 783.99];
-      notes.forEach((f, idx) => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = f;
-        g.gain.setValueAtTime(0.0001, now + idx * 0.07);
-        g.gain.linearRampToValueAtTime(0.05, now + idx * 0.07 + 0.08);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.07 + 1.4);
-        osc.connect(g);
-        g.connect(masterGain);
-        osc.start(now + idx * 0.07);
-        osc.stop(now + idx * 0.07 + 1.5);
-      });
+      if (!isPlaying) return;
+      if (!chimeAudio) chimeAudio = document.getElementById("chime-audio");
+      if (!chimeAudio) return;
+      try {
+        unlockAudioSession();
+        chimeAudio.muted = false;
+        setSafeVolume(chimeAudio, 0.45);
+        chimeAudio.currentTime = 0;
+        const p = chimeAudio.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch (_) {}
     }
 
     function updateSoundButtonUI() {
@@ -293,10 +311,10 @@
       if (!btn || !label) return;
       btn.classList.toggle("is-playing", isPlaying);
       btn.setAttribute("aria-pressed", isPlaying ? "true" : "false");
-      label.textContent = isPlaying ? "Мелодия" : "Тишина";
+      label.textContent = isPlaying ? "Музыка · Вкл" : "Включить музыку";
     }
 
-    return { start, stop, toggle, playChime };
+    return { init, start, stop, toggle, playChime };
   })();
 
   /* ========================================================================
@@ -1027,6 +1045,7 @@
      ======================================================================== */
   document.addEventListener("DOMContentLoaded", () => {
     renderContent();
+    AmbientAudio.init();
     initLiveCounter();
     initInteractions();
     initGSAP();

@@ -16,6 +16,10 @@ window.ANNIVERSARY_CONFIG = {
   anniversaryDateLabel: "07 · XII · 2025 — 07 · XII · 2026",
   telegramUrl: "https://t.me/foreeel4ik?text=%D0%A1%20%D0%B3%D0%BE%D0%B4%D0%BE%D0%B2%D1%89%D0%B8%D0%BD%D0%BE%D0%B9%2C%20%D0%BB%D1%8E%D0%B1%D0%B8%D0%BC%D1%8B%D0%B9!%20%E2%99%A1",
 
+  // Фоновая мелодия (можно заменить файл `assets/audio/melody.mp3` на свою песню!)
+  musicSrc: "assets/audio/melody.mp3?v=2",
+  musicVolume: 0.78,
+
   // Главное фото на первом экране
   heroPhoto: {
     src: "assets/photos/hero.jpg",
